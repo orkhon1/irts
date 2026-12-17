@@ -69,6 +69,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
   window.setInterval(checkDay, 1000);
   window.setInterval(refreshSharedAttendance, 25000);
+  scheduleAutomaticDailySubmit();
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flushSharedDraft();
     else refreshSharedAttendance();
@@ -1609,7 +1610,27 @@ function buildSheetPayload(draftRows = attendanceDraftRows()) {
   };
 }
 
-async function sendToSheet() {
+let automaticSubmitDay;
+const autoSubmitClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ulaanbaatar", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+});
+function scheduleAutomaticDailySubmit() {
+  const tick = () => {
+    if (!backfillAttendance && currentDraftDate() === activeAttendanceDate) {
+      const [hour, minute] = autoSubmitClock.format(new Date()).split(":").map(Number);
+      const day = currentDraftDate();
+      if (hour === 23 && minute >= 58 && automaticSubmitDay !== day &&
+          !draftWriting && !sendingAttendance && !draftConflict) {
+        automaticSubmitDay = day;
+        sendToSheet({ automatic: true });
+      }
+    }
+    window.setTimeout(tick, 10000);
+  };
+  tick();
+}
+
+async function sendToSheet({ automatic = false } = {}) {
   const button = document.querySelector('[data-action="sheet"]');
   const status = document.querySelector('.sheet-send-status');
   if (!button || button.disabled || !sharedAttendanceLoaded) return;
@@ -1653,7 +1674,7 @@ async function sendToSheet() {
     message("Хоцролтын өмнөх мэдээлэл ачаалагдаагүй байна. Apps Script-ийг шинэчилж, хуудсаа дахин ачаална уу.");
     return;
   }
-  if (window.matchMedia("(max-width: 720px)").matches) {
+  if (!automatic && window.matchMedia("(max-width: 720px)").matches) {
     const classes = [...document.querySelectorAll(".attendance-table tbody tr")]
       .filter(row => row.cells[2]?.textContent.trim());
     const completed = classes.filter(row => row.cells[4]?.querySelector("input")?.value.trim() !== "").length;
