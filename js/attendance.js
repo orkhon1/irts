@@ -743,12 +743,25 @@ async function flushSharedDraft() {
     showLastDraftSave(result);
   } catch (error) {
     console.warn("Shared draft could not be saved.", error);
+    nextDraftAttempt = Date.now() + 3000;
+    queueSharedDraft(3000);
     showDraftStatus("Ноорог энэ төхөөрөмжид байна. Серверт түр хадгалж чадсангүй.");
   } finally {
     clearTimeout(timeout);
     draftWriting = false;
   }
 }
+
+// Гар утасны tab далдрах/хаагдахад debounce timer хүлээлгүй сүүлийн өөрчлөлтийг явуулна.
+function flushDraftOnPageExit() {
+  if (draftBaseline === undefined || draftConflict || sendingAttendance) return;
+  saveDraft();
+  if (!draftWriting) flushSharedDraft();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushDraftOnPageExit();
+});
+window.addEventListener("pagehide", flushDraftOnPageExit);
 
 function restoreDraft(emptySections) {
   try {
